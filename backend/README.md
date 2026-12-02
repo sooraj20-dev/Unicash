@@ -46,6 +46,19 @@ Copy `.env.example` to `.env` if you want to customize settings:
 
 For a deployed frontend, set `CORS_ORIGINS` on the backend host to include the exact Vercel site origin (for example, `https://your-project.vercel.app`). Keep `MONGODB_URI` configured only on the backend host.
 
+## Deploy on Render
+
+This repository includes a root `render.yaml` Blueprint for the FastAPI service. In Render, create a new Blueprint from the repository. The service uses `backend/` as its root, installs `backend/requirements.txt`, starts Uvicorn on Render's `$PORT`, and checks `/api/health`.
+
+When prompted or after the service is created, set these secret/environment values in the Render dashboard:
+
+- `MONGODB_URI`: your Atlas connection string (keep it private).
+- `CORS_ORIGINS`: the exact deployed Vercel origin, such as `https://your-project.vercel.app` (add any additional origins comma-separated).
+
+`MONGODB_DATABASE` is set to `Unicash` in the Blueprint to match the current Atlas database. The Python runtime is pinned in `backend/.python-version`. After deploy, use the Render service URL as the Vercel `VITE_API_BASE_URL`, with `/api` appended, and verify `https://<render-service>.onrender.com/api/health` returns `{"status":"ok","database":"connected"}`.
+
+In MongoDB Atlas Network Access, add the outbound IP ranges shown for the Render service under **Connect → Outbound**. Render services use ranges that vary by region, so use the ranges shown for your service rather than your local computer's IP.
+
 ## API Endpoints
 
 - `GET /api/health`

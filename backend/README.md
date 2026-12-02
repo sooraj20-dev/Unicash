@@ -44,6 +44,8 @@ Copy `.env.example` to `.env` if you want to customize settings:
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed frontend origins |
 | `PORT` | `8080` | Server port |
 
+For a deployed frontend, set `CORS_ORIGINS` on the backend host to include the exact Vercel site origin (for example, `https://your-project.vercel.app`). Keep `MONGODB_URI` configured only on the backend host.
+
 ## API Endpoints
 
 - `GET /api/health`

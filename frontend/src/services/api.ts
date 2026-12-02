@@ -7,7 +7,8 @@ import type {
   VehicleDocument, AppNotification, Budget, HealthCheckItem,
 } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '');
+const API_BASE_URL = configuredApiBaseUrl || (import.meta.env.DEV ? 'http://localhost:8080/api' : '');
 
 class ApiClient {
   private getToken(): string | null {
@@ -15,6 +16,9 @@ class ApiClient {
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    if (!API_BASE_URL) {
+      throw new Error('VITE_API_BASE_URL is not configured. Set it to your deployed backend URL ending in /api.');
+    }
     const token = this.getToken();
     const headers: HeadersInit = {
       'Content-Type': 'application/json',

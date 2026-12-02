@@ -1,0 +1,14 @@
+{
+  "command": "dev",
+  "root": "C:/Users/ASUS/Documents/projects/unicorn",
+  "configFile": null,
+  "mode": "development",
+  "pid": 25548,
+  "startTime": "win32:639316048560841086",
+  "urls": {
+    "local": [
+      "http://localhost:5173/"
+    ],
+    "network": []
+  }
+}

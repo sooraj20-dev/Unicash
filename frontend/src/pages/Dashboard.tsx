@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
 import {
   Fuel, Route, Wallet, Wrench, FileText, TrendingUp,
-  Gauge, IndianRupee, Clock, Bike, ArrowUpRight,
+  Gauge, IndianRupee, Clock, Bike, ArrowUpRight, Upload, X, Paperclip,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -24,6 +24,7 @@ import {
   getReminderStatus, getBikePerformance, expenseCategoryLabel,
   maintenanceCategoryLabel, rideTypeLabel,
 } from '../utils/calculations';
+import { readDocumentFile, getDocumentFileKind } from '../utils/documentFiles';
 import type { ExpenseCategory, MaintenanceCategory, RideType, DocumentType } from '../types';
 
 // ─────────────────────────────────────────────────────────
@@ -69,9 +70,10 @@ const maintenanceSchema = z.object({
 const documentSchema = z.object({
   documentType: z.string().min(1, 'Select document type'),
   documentName: z.string().min(1, 'Name required'),
-  issueDate: z.string().min(1, 'Issue date required'),
-  expiryDate: z.string().min(1, 'Expiry date required'),
+  issueDate: z.string().optional(),
+  expiryDate: z.string().optional(),
   documentNumber: z.string().optional(),
+  filePath: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -263,15 +265,36 @@ function LogMaintenanceForm({ bikeId, onDone }: { bikeId: string; onDone: () => 
 // ── Add Document Form ──────────────────────────────────────
 function AddDocumentForm({ bikeId, onDone }: { bikeId: string; onDone: () => void }) {
   const addDocument = useStore(s => s.addDocument);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<DocumentForm>({
+  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<DocumentForm>({
     resolver: zodResolver(documentSchema),
-    defaultValues: { documentType: 'insurance', issueDate: today() },
+    defaultValues: { documentType: 'insurance', issueDate: today(), filePath: '' },
   });
 
-  const onSubmit = (data: DocumentForm) => {
-    addDocument({ ...data, bikeId, documentType: data.documentType as DocumentType });
-    toast.success('Document added!');
-    onDone();
+  const attachedFilePath = watch('filePath');
+  const attachedFileKind = getDocumentFileKind(attachedFilePath);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await readDocumentFile(file);
+      setValue('filePath', dataUrl, { shouldDirty: true });
+      toast.success(`Attached ${file.name}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not attach file');
+    }
+  };
+
+  const onSubmit = async (data: DocumentForm) => {
+    try {
+      await addDocument({ ...data, bikeId, documentType: data.documentType as DocumentType });
+      toast.success('Document saved!');
+      onDone();
+    } catch (error) {
+      console.error('Failed to save document', error);
+      toast.error('Could not save document. Check that the backend is running.');
+    }
   };
 
   return (
@@ -281,24 +304,54 @@ function AddDocumentForm({ bikeId, onDone }: { bikeId: string; onDone: () => voi
           <Select options={documentTypeOptions} {...register('documentType')} />
         </FormField>
         <FormField label="Document Name" required error={errors.documentName?.message}>
-          <Input type="text" {...register('documentName')} />
+          <Input type="text" placeholder="e.g. RC / PUC / Insurance" {...register('documentName')} />
         </FormField>
-        <FormField label="Issue Date" required error={errors.issueDate?.message}>
+        <FormField label="Issue Date" error={errors.issueDate?.message}>
           <Input type="date" {...register('issueDate')} />
         </FormField>
-        <FormField label="Expiry Date" required error={errors.expiryDate?.message}>
+        <FormField label="Expiry Date" error={errors.expiryDate?.message}>
           <Input type="date" {...register('expiryDate')} />
         </FormField>
       </div>
       <FormField label="Document Number" error={errors.documentNumber?.message}>
         <Input type="text" placeholder="Optional" {...register('documentNumber')} />
       </FormField>
+      <FormField label="Digital Copy (PDF / Image, max 5MB)">
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-bg-elevated border border-border cursor-pointer hover:border-accent-primary transition-colors text-xs text-text-secondary">
+            <Upload size={14} />
+            <span>{attachedFilePath ? 'Replace attached file' : 'Choose PDF or image to attach'}</span>
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.webp"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+          </label>
+          {attachedFilePath && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-bg-elevated border border-border text-xs">
+              <div className="flex items-center gap-2 text-text-primary">
+                <Paperclip size={13} className="text-accent-primary" />
+                <span>{attachedFileKind === 'pdf' ? 'PDF attached' : attachedFileKind === 'image' ? 'Image attached' : 'File attached'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setValue('filePath', '', { shouldDirty: true })}
+                className="text-text-secondary hover:text-danger"
+                title="Remove attachment"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+      </FormField>
       <FormField label="Notes" error={errors.notes?.message}>
         <Input type="text" placeholder="Optional" {...register('notes')} />
       </FormField>
       <div className="flex gap-3 justify-end pt-2">
         <Button type="button" variant="secondary" onClick={onDone}>Cancel</Button>
-        <Button type="submit" loading={isSubmitting} icon={<FileText size={15} />}>Add Document</Button>
+        <Button type="submit" loading={isSubmitting} icon={<FileText size={15} />}>Save Document</Button>
       </div>
     </form>
   );
@@ -404,7 +457,7 @@ export default function Dashboard() {
     <div className="page-container space-y-6">
       {/* ── Hero Garage Cockpit ───────────────────────────── */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        {/* Left: Animated 360° Motorcycle Video Stage */}
+        {/* Left: Motorcycle Hero Stage */}
         <div className="xl:col-span-7 min-h-[300px] sm:min-h-[390px] relative overflow-hidden rounded-[28px] border border-border bg-[#08090a] shadow-2xl shadow-black/30 group">
           <img
             src={bike.imageUrl || bikeHero}
@@ -417,14 +470,23 @@ export default function Dashboard() {
             <span className="rounded-full border border-white/10 bg-black/35 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/75 backdrop-blur-md">
               Your garage
             </span>
-            <button
-              type="button"
-              onClick={() => navigate('/bike-profile')}
-              aria-label="Open bike profile"
-              className="rounded-full border border-white/15 bg-black/35 p-2.5 text-white/80 backdrop-blur-md transition hover:border-accent-primary/60 hover:text-accent-primary"
-            >
-              <ArrowUpRight size={17} />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/documents')}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/35 px-3 py-1.5 text-[11px] font-medium text-white/85 backdrop-blur-md transition hover:border-accent-primary/60 hover:text-accent-primary"
+              >
+                <FileText size={12} /> Digital Docs
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/bike-profile')}
+                aria-label="Open bike profile"
+                className="rounded-full border border-white/15 bg-black/35 p-2.5 text-white/80 backdrop-blur-md transition hover:border-accent-primary/60 hover:text-accent-primary"
+              >
+                <ArrowUpRight size={17} />
+              </button>
+            </div>
           </div>
           <div className="absolute bottom-6 left-5 max-w-[70%] sm:bottom-8 sm:left-7">
             <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.25em] text-accent-primary">{bike.manufacturer} · {bike.engineCapacity || 150} cc</p>

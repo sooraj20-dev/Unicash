@@ -134,7 +134,7 @@ class VehicleDocument(Base):
     issue_date = Column(String(32), nullable=True)
     expiry_date = Column(String(32), nullable=True)
     document_number = Column(String(100), nullable=True)
-    file_path = Column(String(512), nullable=True)
+    file_path = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
     created_at = Column(String(40), nullable=False, default=utc_now_iso)
 

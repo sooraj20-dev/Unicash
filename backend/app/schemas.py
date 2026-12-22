@@ -65,9 +65,9 @@ class FuelEntryBase(CamelModel):
     bike_id: str
     date: str
     odometer: int = Field(..., ge=0)
-    litres: float = Field(..., gt=0)
+    litres: float = Field(..., ge=0)
     price_per_litre: float = Field(..., gt=0)
-    total_amount: float = Field(..., gt=0)
+    total_amount: float = Field(..., ge=0)
     is_full_tank: bool = True
     station: Optional[str] = None
     calculated_mileage: Optional[float] = None

@@ -18,6 +18,8 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8080
 ```
 
+Alternatively, start the backend from this directory with `python main.py`.
+
 Interactive API docs (Swagger UI) will be available at `http://localhost:8080/docs`.
 On startup, the backend verifies the MongoDB connection and prints its status in the terminal. Successful inserts, updates, and deletes are logged there as well; `GET /api/health` also checks the connection.
 

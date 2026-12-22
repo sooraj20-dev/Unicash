@@ -54,6 +54,13 @@ On first launch, Unicash starts with a clean empty garage. Click **Add Your Moto
 
 See [backend/README.md](./backend/README.md) for setup and running the FastAPI server on `http://localhost:8080/api`.
 
+After installing the backend dependencies, start it from the backend folder with:
+
+```bash
+cd backend
+python main.py
+```
+
 ## Deploy the frontend to Vercel
 
 The frontend is a Vite single-page app. Create a Vercel project from this repository and set **Root Directory** to `frontend`. Vercel uses the included `frontend/vercel.json` to send React Router paths back to `index.html`.

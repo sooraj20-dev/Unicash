@@ -4,8 +4,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
 import {
-  FileText, Plus, Edit2, Trash2, AlertTriangle, CheckCircle2, Clock,
-  ShieldCheck, Upload, Eye, EyeOff
+  FileText, Plus, Edit2, Trash2, AlertTriangle, Clock,
+  ShieldCheck, Upload, Eye, EyeOff, Download, X, Paperclip
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import {
@@ -14,6 +14,9 @@ import {
 import {
   formatDate, getDocumentStatus, daysUntilExpiry, documentTypeLabel
 } from '../utils/calculations';
+import {
+  readDocumentFile, getDocumentFileKind, getDocumentDownloadName
+} from '../utils/documentFiles';
 import type { VehicleDocument, DocumentType } from '../types';
 
 const docSchema = z.object({
@@ -54,11 +57,19 @@ export const DocumentsPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<VehicleDocument | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<VehicleDocument | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [filterType, setFilterType] = useState<string>('all');
 
-  const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<DocFormData>({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<DocFormData>({
     resolver: zodResolver(docSchema),
     defaultValues: {
       documentType: 'insurance',
@@ -70,6 +81,9 @@ export const DocumentsPage: React.FC = () => {
       notes: '',
     },
   });
+
+  const attachedFilePath = watch('filePath');
+  const attachedFileKind = getDocumentFileKind(attachedFilePath);
 
   const stats = useMemo(() => {
     let expired = 0;
@@ -122,44 +136,40 @@ export const DocumentsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File size must be under 5 MB');
-      return;
+    try {
+      const dataUrl = await readDocumentFile(file);
+      setValue('filePath', dataUrl, { shouldDirty: true });
+      toast.success(`Attached ${file.name}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not attach file');
     }
-    const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-    if (!allowed.includes(file.type)) {
-      toast.error('Only PDF, JPG, PNG, or WebP files are allowed');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setValue('filePath', reader.result);
-        toast.success(`Attached ${file.name}`);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
-  const onSubmit = (data: DocFormData) => {
-    if (editingDoc) {
-      updateDocument(editingDoc.id, {
-        ...data,
-        documentType: data.documentType as DocumentType,
-      });
-      toast.success('Document updated');
-    } else {
-      addDocument({
-        bikeId: activeBikeId,
-        ...data,
-        documentType: data.documentType as DocumentType,
-      });
-      toast.success('Document added');
+  const onSubmit = async (data: DocFormData) => {
+    try {
+      if (editingDoc) {
+        await updateDocument(editingDoc.id, {
+          ...data,
+          documentType: data.documentType as DocumentType,
+        });
+        toast.success('Document updated');
+      } else {
+        await addDocument({
+          bikeId: activeBikeId,
+          ...data,
+          documentType: data.documentType as DocumentType,
+        });
+        toast.success('Document saved');
+      }
+      setModalOpen(false);
+    } catch (error) {
+      console.error('Failed to save document', error);
+      toast.error('Could not save document. Check that the backend is running.');
     }
-    setModalOpen(false);
   };
 
   const toggleReveal = (id: string) => {
@@ -336,20 +346,38 @@ export const DocumentsPage: React.FC = () => {
                   </div>
                 </div>
 
-                {(doc.notes || doc.filePath) && (
-                  <div className="flex items-center justify-between gap-2 text-xs text-text-secondary">
-                    <p className="truncate">{doc.notes || ''}</p>
-                    {doc.filePath && (
-                      <a
-                        href={doc.filePath}
-                        download={`${doc.documentName}`}
-                        className="text-accent-secondary hover:underline flex-shrink-0 flex items-center gap-1"
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60 text-xs text-text-secondary">
+                  <p className="truncate flex-1">{doc.notes || (doc.filePath ? 'Digital copy saved' : 'No digital copy attached')}</p>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {doc.filePath ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setViewingDoc(doc)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/20 font-medium transition-colors"
+                        >
+                          <Eye size={13} /> View Document
+                        </button>
+                        <a
+                          href={doc.filePath}
+                          download={getDocumentDownloadName(doc.documentName, doc.filePath)}
+                          className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                          title="Download document"
+                        >
+                          <Download size={14} />
+                        </a>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(doc)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-bg-elevated text-text-secondary hover:text-text-primary border border-border transition-colors"
                       >
-                        <CheckCircle2 size={12} /> View Attachment
-                      </a>
+                        <Upload size={12} /> Attach Copy
+                      </button>
                     )}
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
@@ -384,17 +412,55 @@ export const DocumentsPage: React.FC = () => {
             <Input placeholder="e.g. KA05MJ7842" {...register('documentNumber')} />
           </FormField>
 
-          <FormField label="Attachment (PDF / Image, max 5MB)" hint="Stored locally in browser storage">
-            <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-bg-elevated border border-border cursor-pointer hover:border-accent-primary transition-colors text-xs text-text-secondary">
-              <Upload size={14} />
-              <span>Choose file to attach</span>
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
+          <FormField label="Digital Copy (PDF / Image, max 5MB)" hint="Saved with your vehicle document record">
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-bg-elevated border border-border cursor-pointer hover:border-accent-primary transition-colors text-xs text-text-secondary">
+                <Upload size={14} />
+                <span>{attachedFilePath ? 'Replace attached file' : 'Choose PDF or image to attach'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
+
+              {attachedFilePath && (
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-bg-elevated border border-border text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {attachedFileKind === 'image' ? (
+                      <img
+                        src={attachedFilePath}
+                        alt="Attached preview"
+                        className="w-10 h-10 rounded object-cover border border-border flex-shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded bg-accent-primary/10 text-accent-primary flex items-center justify-center flex-shrink-0">
+                        <Paperclip size={16} />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-text-primary font-medium truncate">
+                        {attachedFileKind === 'pdf'
+                          ? 'PDF document attached'
+                          : attachedFileKind === 'image'
+                          ? 'Image attached'
+                          : 'File attached'}
+                      </div>
+                      <div className="text-text-secondary">Ready to save</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setValue('filePath', '', { shouldDirty: true })}
+                    className="p-1 rounded-md text-text-secondary hover:text-danger hover:bg-bg-panel transition-colors"
+                    title="Remove attachment"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
           </FormField>
 
           <FormField label="Notes" error={errors.notes?.message}>
@@ -410,20 +476,137 @@ export const DocumentsPage: React.FC = () => {
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">
+            <Button type="submit" loading={isSubmitting}>
               {editingDoc ? 'Update Document' : 'Save Document'}
             </Button>
           </div>
         </form>
       </Modal>
 
+      {/* Digital Document Viewer Modal */}
+      <Modal
+        open={!!viewingDoc}
+        onClose={() => setViewingDoc(null)}
+        title={viewingDoc?.documentName || 'Digital Document'}
+        size="lg"
+      >
+        {viewingDoc && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="info">
+                  {documentTypeLabel[viewingDoc.documentType] || viewingDoc.documentType}
+                </Badge>
+                {(() => {
+                  const status = getDocumentStatus(viewingDoc.expiryDate);
+                  if (status === 'expired') return <Badge variant="danger">Expired</Badge>;
+                  if (status === 'expiring_soon') return <Badge variant="warning">Expiring Soon</Badge>;
+                  if (status === 'valid') return <Badge variant="success">Valid</Badge>;
+                  return <Badge variant="muted">No Expiry</Badge>;
+                })()}
+              </div>
+              <div className="flex items-center gap-2">
+                {viewingDoc.filePath && (
+                  <a
+                    href={viewingDoc.filePath}
+                    download={getDocumentDownloadName(viewingDoc.documentName, viewingDoc.filePath)}
+                    className="btn-primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5"
+                  >
+                    <Download size={14} /> Download
+                  </a>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon={<Edit2 size={14} />}
+                  onClick={() => {
+                    const docToEdit = viewingDoc;
+                    setViewingDoc(null);
+                    openEdit(docToEdit);
+                  }}
+                >
+                  Edit
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-bg-elevated rounded-lg p-3 text-xs">
+              <div>
+                <span className="text-text-secondary block">Document Number</span>
+                <span className="font-mono text-text-primary mt-0.5 block">
+                  {viewingDoc.documentNumber || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-text-secondary block">Issue Date</span>
+                <span className="text-text-primary mt-0.5 block">
+                  {viewingDoc.issueDate ? formatDate(viewingDoc.issueDate) : '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-text-secondary block">Expiry Date</span>
+                <span className="text-text-primary mt-0.5 block">
+                  {viewingDoc.expiryDate ? formatDate(viewingDoc.expiryDate) : 'Lifetime / No expiry'}
+                </span>
+              </div>
+            </div>
+
+            {viewingDoc.filePath ? (
+              <div className="rounded-xl border border-border bg-bg-elevated overflow-hidden">
+                {getDocumentFileKind(viewingDoc.filePath) === 'image' ? (
+                  <img
+                    src={viewingDoc.filePath}
+                    alt={viewingDoc.documentName}
+                    className="w-full max-h-[60vh] object-contain mx-auto"
+                  />
+                ) : getDocumentFileKind(viewingDoc.filePath) === 'pdf' ? (
+                  <iframe
+                    src={viewingDoc.filePath}
+                    title={viewingDoc.documentName}
+                    className="w-full h-[60vh] bg-white"
+                  />
+                ) : (
+                  <div className="p-8 text-center text-sm text-text-secondary">
+                    <p className="mb-3">Preview is not available for this file format.</p>
+                    <a
+                      href={viewingDoc.filePath}
+                      download={getDocumentDownloadName(viewingDoc.documentName, viewingDoc.filePath)}
+                      className="text-accent-primary hover:underline inline-flex items-center gap-1.5"
+                    >
+                      <Download size={14} /> Download file to view
+                    </a>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-8 rounded-xl border border-dashed border-border text-center text-sm text-text-secondary">
+                No digital copy attached yet. Click Edit to upload a PDF or image.
+              </div>
+            )}
+
+            {viewingDoc.notes && (
+              <div className="text-xs text-text-secondary bg-bg-elevated rounded-lg p-3">
+                <span className="font-medium text-text-primary block mb-1">Notes</span>
+                <p>{viewingDoc.notes}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
       <ConfirmDialog
         open={!!deleteId}
         onClose={() => setDeleteId(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteId) {
-            deleteDocument(deleteId);
-            toast.success('Document deleted');
+            try {
+              await deleteDocument(deleteId);
+              toast.success('Document deleted');
+            } catch (error) {
+              console.error('Failed to delete document', error);
+              toast.error('Could not delete document');
+            }
           }
         }}
         title="Delete Document"

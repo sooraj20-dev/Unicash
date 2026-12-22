@@ -38,9 +38,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
     >
       {/* Logo */}
       <div className={clsx('flex items-center gap-3 px-4 py-6 border-b border-white/[0.06]', collapsed && 'justify-center px-2')}>
-        <div className="flex-shrink-0 w-9 h-9 bg-accent-primary rounded-xl flex items-center justify-center shadow-lg shadow-accent-primary/15">
-          <Bike size={16} className="text-bg-primary" />
-        </div>
+        <img
+          src="/icon-192.png"
+          alt="Unicash Logo"
+          className="flex-shrink-0 w-9 h-9 rounded-xl object-cover bg-white shadow-lg shadow-black/25 border border-white/15"
+        />
         {!collapsed && (
           <div>
             <span className="font-bold text-text-primary text-base tracking-tight">Unicash</span>

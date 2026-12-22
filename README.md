@@ -50,6 +50,14 @@ npm run dev
 
 On first launch, Unicash starts with a clean empty garage. Click **Add Your Motorcycle** to add your bike and begin recording fuel fill-ups, rides, expenses, and maintenance.
 
+### Install on Android
+
+The frontend is an installable Android Progressive Web App. Deploy it over HTTPS, open its URL in Chrome on the Android phone, then choose **⋮ → Install app** (or **Add to Home screen**). Unicash opens from the home screen in its own app window and keeps records available offline.
+
+To see the bike and history already stored in your existing garage, point the deployed frontend at the same backend by setting `VITE_API_BASE_URL` to that backend's public `/api` URL before building/deploying. The app loads those records automatically; it does not create another bike. If your existing records are only in a browser's local storage, use **Settings → Export Backup** there, then **Settings → Import Backup** in the Android app once. Browser storage does not transfer between browser and installed app automatically.
+
+This repository does not contain a bike record or a published backend URL, so there is no personal bike data to bundle into the app itself. The Android install uses the existing Unicash frontend and data model.
+
 ### Backend (Python + FastAPI)
 
 See [backend/README.md](./backend/README.md) for setup and running the FastAPI server on `http://localhost:8080/api`.

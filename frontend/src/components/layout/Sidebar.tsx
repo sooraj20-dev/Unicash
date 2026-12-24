@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Fuel, Route, DollarSign, Wrench, FileText,
-  BarChart3, Settings, ChevronLeft, ChevronRight, Bike, Bell, MoreHorizontal, X
+  BarChart3, Settings, ChevronLeft, ChevronRight, Bike, Bell, MoreHorizontal, X, Sparkles
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { clsx } from 'clsx';
@@ -15,6 +15,7 @@ const navItems = [
   { to: '/rides', icon: Route, label: 'Ride Log' },
   { to: '/documents', icon: FileText, label: 'Documents' },
   { to: '/reports', icon: BarChart3, label: 'Reports' },
+  { to: '/ai-garage', icon: Sparkles, label: 'AI Garage' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ];
 
@@ -138,6 +139,7 @@ const moreNavItems = [
   { to: '/maintenance', icon: Wrench, label: 'Maintenance' },
   { to: '/documents', icon: FileText, label: 'Documents' },
   { to: '/reports', icon: BarChart3, label: 'Reports' },
+  { to: '/ai-garage', icon: Sparkles, label: 'AI Garage' },
   { to: '/bike-profile', icon: Bike, label: 'Bike Profile' },
   { to: '/notifications', icon: Bell, label: 'Notifications' },
   { to: '/settings', icon: Settings, label: 'Settings' },

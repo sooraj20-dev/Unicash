@@ -24,6 +24,7 @@ import {
   sumExpenses, costPerKm, getMonthlyStats, expenseCategoryLabel,
 } from '../utils/calculations';
 import type { Expense, ExpenseCategory } from '../types';
+import { categorizeExpense } from '../utils/aiInsights';
 
 // ─────────────────────────────────────────────────────────
 // Zod schema
@@ -129,6 +130,8 @@ const ExpenseModal: React.FC<ExpenseModalProps> = ({ open, onClose, editing, bik
     handleSubmit,
     control,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ExpenseFormData>({
     resolver: zodResolver(expenseSchema) as any,
@@ -152,6 +155,7 @@ const ExpenseModal: React.FC<ExpenseModalProps> = ({ open, onClose, editing, bik
           notes: '',
         },
   });
+  const categorySuggestion = categorizeExpense(`${watch('description') || ''}`, watch('vendor') || '');
 
   // Reset form when modal opens/editing changes
   React.useEffect(() => {
@@ -237,6 +241,7 @@ const ExpenseModal: React.FC<ExpenseModalProps> = ({ open, onClose, editing, bik
 
         <FormField label="Description" required error={errors.description?.message}>
           <Input type="text" placeholder="e.g. Fuel fill-up at HP Petrol Bunk" {...register('description')} />
+            {categorySuggestion.confidence >= 0.8 && <button type="button" className="mt-1 text-xs text-accent-primary" onClick={() => setValue('category', categorySuggestion.category, { shouldDirty: true })}>Suggested: {expenseCategoryLabel[categorySuggestion.category]} ({Math.round(categorySuggestion.confidence * 100)}% confidence) · apply</button>}
         </FormField>
 
         <FormField label="Vendor / Shop" error={errors.vendor?.message}>

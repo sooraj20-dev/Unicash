@@ -12,6 +12,7 @@ const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const AiGaragePage = lazy(() => import('./pages/AiGaragePage'));
 const BikeProfilePage = lazy(() => import('./pages/BikeProfilePage'));
 
 const PageLoader = () => (
@@ -41,6 +42,7 @@ function App() {
             <Route path="reports" element={<Suspense fallback={<PageLoader />}><ReportsPage /></Suspense>} />
             <Route path="notifications" element={<Suspense fallback={<PageLoader />}><NotificationsPage /></Suspense>} />
             <Route path="settings" element={<Suspense fallback={<PageLoader />}><SettingsPage /></Suspense>} />
+            <Route path="ai-garage" element={<Suspense fallback={<PageLoader />}><AiGaragePage /></Suspense>} />
             <Route path="bike-profile" element={<Suspense fallback={<PageLoader />}><BikeProfilePage /></Suspense>} />
           </Route>
         </Routes>

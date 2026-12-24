@@ -12,6 +12,7 @@ import { format } from 'date-fns';
 
 import { useStore } from '../store/useStore';
 import { QuickFuelForm } from '../components/QuickFuelForm';
+import { OdometerCluster } from '../components/OdometerCluster';
 import bikeHero from '../assets/download (2).jpg';
 import {
   MetricCard, Button, Modal, Badge, EmptyState,
@@ -502,8 +503,8 @@ export default function Dashboard() {
         {/* Right: Vehicle Telemetry & 2-Step Quick Fuel Cockpit */}
         <div className="xl:col-span-5 rounded-2xl bg-bg-panel border border-border p-5 flex flex-col justify-between gap-5">
           {/* Bike Identity Header */}
-          <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
-            <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="min-w-0 sm:flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg font-bold text-text-primary leading-tight truncate">
                   {bike.name}
@@ -519,31 +520,26 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="text-right flex-shrink-0">
-              <div className="text-2xl font-extrabold text-accent-primary tabular-nums tracking-tight">
-                {formatNumber(bike.currentOdometer, 0)}
-              </div>
-              <div className="text-[11px] text-text-secondary uppercase tracking-wider">km odometer</div>
-            </div>
+            <OdometerCluster odometer={bike.currentOdometer} tripDistance={totalDistanceMonth} />
           </div>
 
           {/* Live Efficiency Strip */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl bg-bg-elevated/80 border border-border/80 px-3 py-2.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="min-w-0 rounded-xl bg-bg-elevated/80 border border-border/80 px-2.5 py-2.5 sm:px-3">
               <div className="text-[10px] text-text-secondary uppercase tracking-wider">Avg Mileage</div>
-              <div className="text-sm font-bold text-accent-primary mt-0.5 tabular-nums">
+              <div className="break-words text-xs font-bold text-accent-primary mt-0.5 tabular-nums sm:text-sm">
                 {avgMileage > 0 ? `${formatNumber(avgMileage)} km/L` : '—'}
               </div>
             </div>
-            <div className="rounded-xl bg-bg-elevated/80 border border-border/80 px-3 py-2.5">
+            <div className="min-w-0 rounded-xl bg-bg-elevated/80 border border-border/80 px-2.5 py-2.5 sm:px-3">
               <div className="text-[10px] text-text-secondary uppercase tracking-wider">Latest Fill</div>
-              <div className="text-sm font-bold text-accent-secondary mt-0.5 tabular-nums">
+              <div className="break-words text-xs font-bold text-accent-secondary mt-0.5 tabular-nums sm:text-sm">
                 {latestMileageEntry?.calculatedMileage ? `${formatNumber(latestMileageEntry.calculatedMileage)} km/L` : '—'}
               </div>
             </div>
-            <div className="rounded-xl bg-bg-elevated/80 border border-border/80 px-3 py-2.5">
+            <div className="min-w-0 rounded-xl bg-bg-elevated/80 border border-border/80 px-2.5 py-2.5 sm:px-3">
               <div className="text-[10px] text-text-secondary uppercase tracking-wider">Cost / KM</div>
-              <div className="text-sm font-bold text-warn mt-0.5 tabular-nums">
+              <div className="break-words text-xs font-bold text-warn mt-0.5 tabular-nums sm:text-sm">
                 {cpkm > 0 ? formatCurrency(cpkm) : '—'}
               </div>
             </div>

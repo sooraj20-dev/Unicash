@@ -15,7 +15,7 @@ function uid(): string {
 
 const OFFLINE_ID_PREFIX = 'offline_';
 
-export type PendingSyncEntity = 'bike' | 'fuel' | 'expense' | 'maintenance' | 'document';
+export type PendingSyncEntity = 'bike' | 'fuel' | 'ride' | 'expense' | 'maintenance' | 'reminder' | 'document' | 'budget';
 export type PendingSyncAction = 'create' | 'update' | 'delete';
 
 export interface PendingSyncOperation {
@@ -46,14 +46,17 @@ export function isNetworkOrOfflineError(error: unknown): boolean {
   return false;
 }
 
-type SyncableStoreKey = 'bikes' | 'fuelEntries' | 'expenses' | 'maintenanceRecords' | 'documents';
+type SyncableStoreKey = 'bikes' | 'fuelEntries' | 'rides' | 'expenses' | 'maintenanceRecords' | 'reminders' | 'documents' | 'budgets';
 
 const ENTITY_STORE_KEY: Record<PendingSyncEntity, SyncableStoreKey> = {
   bike: 'bikes',
   fuel: 'fuelEntries',
+  ride: 'rides',
   expense: 'expenses',
   maintenance: 'maintenanceRecords',
+  reminder: 'reminders',
   document: 'documents',
+  budget: 'budgets',
 };
 
 interface AppState {
@@ -93,9 +96,9 @@ interface AppState {
   deleteFuelEntry: (id: string) => Promise<void>;
 
   // Actions — Rides
-  addRide: (ride: Omit<Ride, 'id' | 'createdAt'>) => void;
-  updateRide: (id: string, updates: Partial<Ride>) => void;
-  deleteRide: (id: string) => void;
+  addRide: (ride: Omit<Ride, 'id' | 'createdAt'>) => Promise<void>;
+  updateRide: (id: string, updates: Partial<Ride>) => Promise<void>;
+  deleteRide: (id: string) => Promise<void>;
 
   // Actions — Expenses
   addExpense: (expense: Omit<Expense, 'id' | 'createdAt'>) => Promise<void>;
@@ -108,9 +111,9 @@ interface AppState {
   deleteMaintenanceRecord: (id: string) => Promise<void>;
 
   // Actions — Reminders
-  addReminder: (reminder: Omit<MaintenanceReminder, 'id' | 'createdAt'>) => void;
-  updateReminder: (id: string, updates: Partial<MaintenanceReminder>) => void;
-  deleteReminder: (id: string) => void;
+  addReminder: (reminder: Omit<MaintenanceReminder, 'id' | 'createdAt'>) => Promise<void>;
+  updateReminder: (id: string, updates: Partial<MaintenanceReminder>) => Promise<void>;
+  deleteReminder: (id: string) => Promise<void>;
 
   // Actions — Documents
   addDocument: (doc: Omit<VehicleDocument, 'id' | 'createdAt'>) => Promise<void>;
@@ -124,9 +127,9 @@ interface AppState {
   addNotification: (notif: Omit<AppNotification, 'id' | 'createdAt'>) => void;
 
   // Actions — Budget
-  addBudget: (budget: Omit<Budget, 'id' | 'createdAt'>) => void;
-  updateBudget: (id: string, updates: Partial<Budget>) => void;
-  deleteBudget: (id: string) => void;
+  addBudget: (budget: Omit<Budget, 'id' | 'createdAt'>) => Promise<void>;
+  updateBudget: (id: string, updates: Partial<Budget>) => Promise<void>;
+  deleteBudget: (id: string) => Promise<void>;
 
   // Actions — Health
   updateHealthCheck: (id: string, updates: Partial<HealthCheckItem>) => void;
@@ -290,19 +293,25 @@ export const useStore = create<AppState>()(
         }),
 
         loadDatabaseData: async () => {
-          const [bikes, fuelEntries, expenses, maintenanceRecords, documents] = await Promise.all([
+          const [bikes, fuelEntries, rides, expenses, maintenanceRecords, reminders, documents, budgets] = await Promise.all([
             apiClient.getBikes(),
             apiClient.getFuelEntries(),
+            apiClient.getRides(),
             apiClient.getExpenses(),
             apiClient.getMaintenance(),
+            apiClient.getReminders(),
             apiClient.getDocuments(),
+            apiClient.getBudgets(),
           ]);
           set((state) => {
             state.bikes = bikes;
             state.fuelEntries = fuelEntries;
+            state.rides = rides;
             state.expenses = expenses;
             state.maintenanceRecords = maintenanceRecords;
+            state.reminders = reminders;
             state.documents = documents;
+            state.budgets = budgets;
             if (!bikes.some((bike) => bike.id === state.activeBikeId)) {
               state.activeBikeId = bikes[0]?.id ?? '';
             }
@@ -340,12 +349,18 @@ export const useStore = create<AppState>()(
                     createdId = (await apiClient.createBike(rawPayload as Omit<Bike, 'id' | 'createdAt' | 'updatedAt'>)).id;
                   } else if (op.entity === 'fuel') {
                     createdId = (await apiClient.createFuelEntry(rawPayload as Omit<FuelEntry, 'id' | 'createdAt'>)).id;
+                  } else if (op.entity === 'ride') {
+                    createdId = (await apiClient.createRide(rawPayload as Omit<Ride, 'id' | 'createdAt'>)).id;
                   } else if (op.entity === 'expense') {
                     createdId = (await apiClient.createExpense(rawPayload as Omit<Expense, 'id' | 'createdAt'>)).id;
                   } else if (op.entity === 'maintenance') {
                     createdId = (await apiClient.createMaintenance(rawPayload as Omit<MaintenanceRecord, 'id' | 'createdAt'>)).id;
+                  } else if (op.entity === 'reminder') {
+                    createdId = (await apiClient.createReminder(rawPayload as Omit<MaintenanceReminder, 'id' | 'createdAt'>)).id;
                   } else if (op.entity === 'document') {
                     createdId = (await apiClient.createDocument(rawPayload as Omit<VehicleDocument, 'id' | 'createdAt'>)).id;
+                  } else if (op.entity === 'budget') {
+                    createdId = (await apiClient.createBudget(rawPayload as Omit<Budget, 'id' | 'createdAt'>)).id;
                   }
                   if (createdId && op.targetId.startsWith(OFFLINE_ID_PREFIX)) {
                     idMap[op.targetId] = createdId;
@@ -353,15 +368,21 @@ export const useStore = create<AppState>()(
                 } else if (op.action === 'update' && rawPayload) {
                   if (op.entity === 'bike') await apiClient.updateBike(resolvedTargetId, rawPayload as Partial<Bike>);
                   else if (op.entity === 'fuel') await apiClient.updateFuelEntry(resolvedTargetId, rawPayload as Partial<FuelEntry>);
+                  else if (op.entity === 'ride') await apiClient.updateRide(resolvedTargetId, rawPayload as Partial<Ride>);
                   else if (op.entity === 'expense') await apiClient.updateExpense(resolvedTargetId, rawPayload as Partial<Expense>);
                   else if (op.entity === 'maintenance') await apiClient.updateMaintenance(resolvedTargetId, rawPayload as Partial<MaintenanceRecord>);
+                  else if (op.entity === 'reminder') await apiClient.updateReminder(resolvedTargetId, rawPayload as Partial<MaintenanceReminder>);
                   else if (op.entity === 'document') await apiClient.updateDocument(resolvedTargetId, rawPayload as Partial<VehicleDocument>);
+                  else if (op.entity === 'budget') await apiClient.updateBudget(resolvedTargetId, rawPayload as Partial<Budget>);
                 } else if (op.action === 'delete') {
                   if (op.entity === 'bike') await apiClient.deleteBike(resolvedTargetId);
                   else if (op.entity === 'fuel') await apiClient.deleteFuelEntry(resolvedTargetId);
+                  else if (op.entity === 'ride') await apiClient.deleteRide(resolvedTargetId);
                   else if (op.entity === 'expense') await apiClient.deleteExpense(resolvedTargetId);
                   else if (op.entity === 'maintenance') await apiClient.deleteMaintenance(resolvedTargetId);
+                  else if (op.entity === 'reminder') await apiClient.deleteReminder(resolvedTargetId);
                   else if (op.entity === 'document') await apiClient.deleteDocument(resolvedTargetId);
+                  else if (op.entity === 'budget') await apiClient.deleteBudget(resolvedTargetId);
                 }
 
                 synced++;
@@ -430,22 +451,28 @@ export const useStore = create<AppState>()(
           id,
         ),
 
-        addRide: (ride) => set((state) => {
-          state.rides.push({ ...ride, id: uid(), createdAt: new Date().toISOString() });
-          state.rides.sort((a, b) => a.date < b.date ? -1 : 1);
-          const bike = state.bikes.find((b) => b.id === ride.bikeId);
-          if (bike && ride.endOdometer > bike.currentOdometer) {
-            bike.currentOdometer = ride.endOdometer;
-            bike.updatedAt = new Date().toISOString();
-          }
-        }),
-        updateRide: (id, updates) => set((state) => {
-          const idx = state.rides.findIndex((r) => r.id === id);
-          if (idx !== -1) Object.assign(state.rides[idx], updates);
-        }),
-        deleteRide: (id) => set((state) => {
-          state.rides = state.rides.filter((r) => r.id !== id);
-        }),
+        addRide: async (ride) => executeWithOfflineFallback(
+          async () => { await apiClient.createRide(ride); },
+          () => {
+            enqueueOfflineCreate('ride', ride as unknown as Record<string, unknown>);
+            set((state) => {
+              state.rides.sort((a, b) => a.date < b.date ? -1 : 1);
+              const bike = state.bikes.find((b) => b.id === ride.bikeId);
+              if (bike && ride.endOdometer > bike.currentOdometer) {
+                bike.currentOdometer = ride.endOdometer;
+                bike.updatedAt = new Date().toISOString();
+              }
+            });
+          },
+        ),
+        updateRide: async (id, updates) => executeWithOfflineFallback(
+          async () => { await apiClient.updateRide(id, updates); },
+          () => enqueueOfflineUpdate('ride', id, updates as unknown as Record<string, unknown>), id,
+        ),
+        deleteRide: async (id) => executeWithOfflineFallback(
+          async () => { await apiClient.deleteRide(id); },
+          () => enqueueOfflineDelete('ride', id), id,
+        ),
 
         // ── Expenses ──────────────────────────────────────
         addExpense: async (expense) => executeWithOfflineFallback(
@@ -479,16 +506,18 @@ export const useStore = create<AppState>()(
           id,
         ),
 
-        addReminder: (reminder) => set((state) => {
-          state.reminders.push({ ...reminder, id: uid(), createdAt: new Date().toISOString() });
-        }),
-        updateReminder: (id, updates) => set((state) => {
-          const idx = state.reminders.findIndex((r) => r.id === id);
-          if (idx !== -1) Object.assign(state.reminders[idx], updates);
-        }),
-        deleteReminder: (id) => set((state) => {
-          state.reminders = state.reminders.filter((r) => r.id !== id);
-        }),
+        addReminder: async (reminder) => executeWithOfflineFallback(
+          async () => { await apiClient.createReminder(reminder); },
+          () => enqueueOfflineCreate('reminder', reminder as unknown as Record<string, unknown>),
+        ),
+        updateReminder: async (id, updates) => executeWithOfflineFallback(
+          async () => { await apiClient.updateReminder(id, updates); },
+          () => enqueueOfflineUpdate('reminder', id, updates as unknown as Record<string, unknown>), id,
+        ),
+        deleteReminder: async (id) => executeWithOfflineFallback(
+          async () => { await apiClient.deleteReminder(id); },
+          () => enqueueOfflineDelete('reminder', id), id,
+        ),
 
         // ── Documents ─────────────────────────────────────
         addDocument: async (doc) => executeWithOfflineFallback(
@@ -522,16 +551,18 @@ export const useStore = create<AppState>()(
         }),
 
         // ── Budget ────────────────────────────────────────
-        addBudget: (budget) => set((state) => {
-          state.budgets.push({ ...budget, id: uid(), createdAt: new Date().toISOString() });
-        }),
-        updateBudget: (id, updates) => set((state) => {
-          const idx = state.budgets.findIndex((b) => b.id === id);
-          if (idx !== -1) Object.assign(state.budgets[idx], updates);
-        }),
-        deleteBudget: (id) => set((state) => {
-          state.budgets = state.budgets.filter((b) => b.id !== id);
-        }),
+        addBudget: async (budget) => executeWithOfflineFallback(
+          async () => { await apiClient.createBudget(budget); },
+          () => enqueueOfflineCreate('budget', budget as unknown as Record<string, unknown>),
+        ),
+        updateBudget: async (id, updates) => executeWithOfflineFallback(
+          async () => { await apiClient.updateBudget(id, updates); },
+          () => enqueueOfflineUpdate('budget', id, updates as unknown as Record<string, unknown>), id,
+        ),
+        deleteBudget: async (id) => executeWithOfflineFallback(
+          async () => { await apiClient.deleteBudget(id); },
+          () => enqueueOfflineDelete('budget', id), id,
+        ),
 
         // ── Health ────────────────────────────────────────
         updateHealthCheck: (id, updates) => set((state) => {

@@ -79,10 +79,11 @@ interface AppState {
   isOnline: boolean;
   isSyncing: boolean;
   lastSyncedAt: string | null;
+  lastSyncError: string | null;
   pendingSyncQueue: PendingSyncOperation[];
   setOnlineStatus: (online: boolean) => void;
   loadDatabaseData: () => Promise<void>;
-  syncPendingChanges: () => Promise<{ synced: number; remaining: number }>;
+  syncPendingChanges: () => Promise<{ synced: number; remaining: number; error: string | null }>;
 
   // Actions — Bike
   addBike: (bike: Omit<Bike, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
@@ -160,6 +161,7 @@ const initialState = {
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   isSyncing: false,
   lastSyncedAt: null as string | null,
+  lastSyncError: null as string | null,
   pendingSyncQueue: [] as PendingSyncOperation[],
 };
 
@@ -277,7 +279,10 @@ export const useStore = create<AppState>()(
           await get().loadDatabaseData();
         } catch (error) {
           if (isNetworkOrOfflineError(error)) {
-            set((state) => { state.isOnline = false; });
+            set((state) => {
+              state.isOnline = false;
+              state.lastSyncError = error instanceof Error ? error.message : 'Network error';
+            });
             offlineFallback();
             return;
           }
@@ -290,6 +295,7 @@ export const useStore = create<AppState>()(
 
         setOnlineStatus: (online) => set((state) => {
           state.isOnline = online;
+          if (online) state.lastSyncError = null;
         }),
 
         loadDatabaseData: async () => {
@@ -317,20 +323,26 @@ export const useStore = create<AppState>()(
             }
             state.isDemoData = false;
             state.isOnline = true;
+            state.lastSyncError = null;
           });
         },
 
         syncPendingChanges: async () => {
           const initialQueue = get().pendingSyncQueue;
           if (get().isSyncing || initialQueue.length === 0) {
-            return { synced: 0, remaining: initialQueue.length };
+            return { synced: 0, remaining: initialQueue.length, error: null };
           }
           if (typeof navigator !== 'undefined' && !navigator.onLine) {
-            return { synced: 0, remaining: initialQueue.length };
+            set((state) => { state.isOnline = false; });
+            return { synced: 0, remaining: initialQueue.length, error: 'Device is offline' };
           }
 
-          set((state) => { state.isSyncing = true; });
+          set((state) => {
+            state.isSyncing = true;
+            state.lastSyncError = null;
+          });
           let synced = 0;
+          let syncError: string | null = null;
           const idMap: Record<string, string> = {};
 
           try {
@@ -343,8 +355,8 @@ export const useStore = create<AppState>()(
               }
 
               try {
+                let createdId: string | undefined;
                 if (op.action === 'create' && rawPayload) {
-                  let createdId: string | undefined;
                   if (op.entity === 'bike') {
                     createdId = (await apiClient.createBike(rawPayload as Omit<Bike, 'id' | 'createdAt' | 'updatedAt'>)).id;
                   } else if (op.entity === 'fuel') {
@@ -388,10 +400,28 @@ export const useStore = create<AppState>()(
                 synced++;
                 set((state) => {
                   state.pendingSyncQueue = state.pendingSyncQueue.filter((item) => item.id !== op.id);
+                  if (createdId && op.targetId.startsWith(OFFLINE_ID_PREFIX)) {
+                    if (state.activeBikeId === op.targetId) {
+                      state.activeBikeId = createdId;
+                    }
+                    // Persist remapped IDs into remaining queued ops so partial syncs don't orphan offline references
+                    state.pendingSyncQueue.forEach((queued) => {
+                      if (queued.targetId === op.targetId) {
+                        queued.targetId = createdId;
+                      }
+                      if (queued.payload && queued.payload.bikeId === op.targetId) {
+                        queued.payload.bikeId = createdId;
+                      }
+                    });
+                  }
                 });
               } catch (error) {
                 if (isNetworkOrOfflineError(error)) {
-                  set((state) => { state.isOnline = false; });
+                  syncError = error instanceof Error ? error.message : 'Unable to reach server';
+                  set((state) => {
+                    state.isOnline = false;
+                    state.lastSyncError = syncError;
+                  });
                   break;
                 }
                 // Drop non-retryable stale operations (e.g. 404 already deleted on server)
@@ -405,17 +435,30 @@ export const useStore = create<AppState>()(
             if (synced > 0) {
               set((state) => {
                 state.lastSyncedAt = new Date().toISOString();
-                if (state.activeBikeId && idMap[state.activeBikeId]) {
-                  state.activeBikeId = idMap[state.activeBikeId];
+                if (!syncError) {
+                  state.isOnline = true;
+                  state.lastSyncError = null;
                 }
               });
-              await get().loadDatabaseData();
+              try {
+                await get().loadDatabaseData();
+              } catch (error) {
+                if (isNetworkOrOfflineError(error)) {
+                  syncError = error instanceof Error ? error.message : 'Unable to refresh data from server';
+                  set((state) => {
+                    state.isOnline = false;
+                    state.lastSyncError = syncError;
+                  });
+                } else {
+                  console.error('Could not refresh data after sync:', error);
+                }
+              }
             }
           } finally {
             set((state) => { state.isSyncing = false; });
           }
 
-          return { synced, remaining: get().pendingSyncQueue.length };
+          return { synced, remaining: get().pendingSyncQueue.length, error: syncError };
         },
 
         // ── Bike ──────────────────────────────────────────

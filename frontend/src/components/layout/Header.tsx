@@ -24,6 +24,7 @@ const pageTitles: Record<string, string> = {
 export const Header: React.FC = () => {
   const location = useLocation();
   const { notifications, bikes, activeBikeId, isOnline, isSyncing, pendingSyncQueue, syncPendingChanges } = useStore();
+  const hasInternet = typeof navigator === 'undefined' ? true : (navigator.onLine || isOnline);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
@@ -89,7 +90,7 @@ export const Header: React.FC = () => {
             </button>
           )}
 
-          {!isOnline ? (
+          {!hasInternet ? (
             <span className="flex items-center gap-1.5 rounded-full border border-warn/30 bg-warn/10 px-2.5 py-1.5 text-xs font-medium text-warn">
               <WifiOff size={13} />
               <span className="hidden sm:inline">Offline</span>
@@ -100,11 +101,15 @@ export const Header: React.FC = () => {
               type="button"
               onClick={() => syncPendingChanges()}
               disabled={isSyncing}
-              className="flex items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1.5 text-xs font-medium text-accent-primary hover:bg-accent-primary/20 transition-colors"
-              title="Sync pending offline changes"
+              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                !isOnline
+                  ? 'border-warn/30 bg-warn/10 text-warn hover:bg-warn/20'
+                  : 'border-accent-primary/30 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/20'
+              }`}
+              title={!isOnline ? 'Server unreachable — tap to retry sync' : 'Sync pending offline changes'}
             >
               <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} />
-              <span>Sync ({pendingSyncQueue.length})</span>
+              <span>{!isOnline ? 'Retry' : 'Sync'} ({pendingSyncQueue.length})</span>
             </button>
           ) : null}
 

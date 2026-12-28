@@ -8,18 +8,21 @@ import { isNetworkOrOfflineError, useStore } from '../../store/useStore';
 
 export const AppLayout: React.FC = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const { isOnline, isSyncing, pendingSyncQueue, syncPendingChanges } = useStore();
+  const { isOnline, isSyncing, lastSyncError, pendingSyncQueue, syncPendingChanges } = useStore();
+  const browserOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+  const hasInternet = browserOnline || isOnline;
 
   useEffect(() => {
     const syncAndLoad = async (showSyncToast = false) => {
       const store = useStore.getState();
+      if (store.isSyncing) return;
       try {
         if (store.pendingSyncQueue.length > 0) {
-          const { synced } = await store.syncPendingChanges();
+          const { synced, remaining } = await store.syncPendingChanges();
           if (showSyncToast && synced > 0) {
             toast.success(`Synced ${synced} offline change${synced === 1 ? '' : 's'} to database`);
           }
-          if (synced > 0) return;
+          if (synced > 0 || remaining > 0) return;
         }
         await store.loadDatabaseData();
       } catch (error: unknown) {
@@ -51,20 +54,46 @@ export const AppLayout: React.FC = () => {
       });
     };
 
+    const handleResume = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        const store = useStore.getState();
+        if (store.pendingSyncQueue.length > 0 || !store.isOnline) {
+          syncAndLoad(false);
+        }
+      }
+    };
+
+    const retryInterval = window.setInterval(() => {
+      if (!navigator.onLine) return;
+      const store = useStore.getState();
+      if (!store.isSyncing && (store.pendingSyncQueue.length > 0 || !store.isOnline)) {
+        syncAndLoad(false);
+      }
+    }, 15000);
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
     return () => {
+      window.clearInterval(retryInterval);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
     };
   }, []);
 
   const handleManualSync = async () => {
-    const { synced, remaining } = await syncPendingChanges();
-    if (synced > 0) {
+    const { synced, remaining, error } = await syncPendingChanges();
+    if (synced > 0 && remaining === 0) {
       toast.success(`Synced ${synced} change${synced === 1 ? '' : 's'} to database`);
+    } else if (synced > 0 && remaining > 0) {
+      toast(`Synced ${synced}, ${remaining} still pending. Server may be waking up.`);
     } else if (remaining > 0 && !navigator.onLine) {
       toast.error('Still offline. Changes will sync when internet returns.');
+    } else if (remaining > 0) {
+      toast.error(error ? `Sync failed: ${error}` : 'Could not reach server. Retrying automatically.');
     }
   };
 
@@ -82,22 +111,26 @@ export const AppLayout: React.FC = () => {
               : 'bg-accent-primary/10 border-accent-primary/25 text-accent-primary'
           }`}>
             <div className="flex items-center gap-2 min-w-0">
-              {!isOnline ? <WifiOff size={14} className="flex-shrink-0" /> : <RefreshCw size={14} className={isSyncing ? 'animate-spin flex-shrink-0' : 'flex-shrink-0'} />}
+              {!hasInternet ? <WifiOff size={14} className="flex-shrink-0" /> : <RefreshCw size={14} className={isSyncing ? 'animate-spin flex-shrink-0' : 'flex-shrink-0'} />}
               <span className="truncate">
-                {!isOnline
+                {!hasInternet
                   ? `Offline mode — ${pendingSyncQueue.length > 0 ? `${pendingSyncQueue.length} pending change(s) saved locally` : 'new entries will save locally and sync when online'}`
                   : isSyncing
                   ? `Syncing ${pendingSyncQueue.length} pending change(s) to database...`
+                  : !isOnline
+                  ? pendingSyncQueue.length > 0
+                    ? `Server unreachable — ${pendingSyncQueue.length} pending change(s) saved locally${lastSyncError ? ` (${lastSyncError})` : ''}`
+                    : 'Server unreachable — retrying connection automatically...'
                   : `${pendingSyncQueue.length} offline change(s) ready to sync`}
               </span>
             </div>
-            {isOnline && pendingSyncQueue.length > 0 && !isSyncing && (
+            {hasInternet && pendingSyncQueue.length > 0 && !isSyncing && (
               <button
                 type="button"
                 onClick={handleManualSync}
                 className="px-2.5 py-1 rounded-md bg-accent-primary text-bg-primary font-semibold hover:opacity-90 flex-shrink-0"
               >
-                Sync Now
+                {!isOnline ? 'Retry Sync' : 'Sync Now'}
               </button>
             )}
           </div>
